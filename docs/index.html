@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b23c17">
+  <title>Styrkelogg</title>
+  <meta name="description" content="Logg styrkeøkter hjemme og kjør intervaller med pauser">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Styrkelogg">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Styrkelogg</h1>
+    <nav class="tabs">
+      <button id="tab-log" class="tab active" type="button">Økter</button>
+      <button id="tab-progress" class="tab" type="button">Utvikling</button>
+      <button id="tab-programs" class="tab" type="button">Intervaller</button>
+      <button id="tab-backup" class="tab" type="button">Backup</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="view-log">
+      <div id="stats" class="stats"></div>
+      <div class="toolbar">
+        <button id="btn-add-session" class="btn primary full" type="button">+ Logg økt</button>
+      </div>
+      <div id="session-list" class="cards"></div>
+    </section>
+
+    <section id="view-progress" hidden>
+      <div class="segmented" id="period">
+        <button type="button" data-period="3" class="active">3 mnd</button>
+        <button type="button" data-period="6">6 mnd</button>
+        <button type="button" data-period="12">12 mnd</button>
+      </div>
+      <div id="progress-tiles" class="stats"></div>
+      <div class="card chart-card">
+        <h2 id="chart-count-title">Antall økter</h2>
+        <div id="chart-count" class="chart"></div>
+      </div>
+      <div class="card chart-card">
+        <h2>Snittvurdering (1–10)</h2>
+        <div id="chart-rating" class="chart"></div>
+      </div>
+      <details class="card table-card">
+        <summary>Vis som tabell</summary>
+        <div id="progress-table"></div>
+      </details>
+    </section>
+
+    <section id="view-programs" hidden>
+      <div class="toolbar">
+        <button id="btn-add-program" class="btn primary full" type="button">+ Nytt intervallprogram</button>
+      </div>
+      <div id="program-list" class="cards"></div>
+    </section>
+
+    <section id="view-backup" hidden>
+      <div class="card info">
+        <h2>Sikkerhetskopi</h2>
+        <p>Alle økter og program lagres bare på denne telefonen. Ta en sikkerhetskopi av og til,
+          og lagre filen i <b>Filer</b> eller <b>iCloud Drive</b>.</p>
+        <div class="stack">
+          <button id="btn-export" class="btn primary" type="button">Lag sikkerhetskopi</button>
+          <button id="btn-import" class="btn" type="button">Les inn sikkerhetskopi …</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <div class="card info">
+        <h2>Legg appen på hjemskjermen</h2>
+        <ol>
+          <li>Åpne siden i <b>Safari</b> (iPhone) eller <b>Chrome</b> (Android).</li>
+          <li>iPhone: trykk <b>Del</b> → <b>Legg til på Hjem-skjerm</b>.<br>
+              Android: trykk <b>⋮</b> → <b>Legg til på startskjermen</b>.</li>
+        </ol>
+        <p>Tips: Ha lyden på telefonen påslått, så piper timeren ved hver overgang.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Intervalltimeren (fullskjerm) -->
+  <div id="timer" class="timer" hidden>
+    <div class="timer-top">
+      <span id="t-round"></span>
+      <span id="t-elapsed"></span>
+    </div>
+    <div class="timer-center">
+      <div id="t-label" class="t-label"></div>
+      <div id="t-name" class="t-name"></div>
+      <div id="t-big" class="t-big"></div>
+      <button id="t-done" class="btn t-done" type="button" hidden>Ferdig →</button>
+      <div id="t-next" class="t-next"></div>
+    </div>
+    <div class="t-progress"><span id="t-bar"></span></div>
+    <div class="timer-controls">
+      <button id="t-prev" class="btn" type="button" aria-label="Forrige">⏮</button>
+      <button id="t-pause" class="btn" type="button">Pause</button>
+      <button id="t-skip" class="btn" type="button" aria-label="Neste">⏭</button>
+      <button id="t-stop" class="btn" type="button">Avslutt</button>
+    </div>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <h2 id="modal-title"></h2>
+      <form id="modal-form" novalidate></form>
+      <div class="modal-actions">
+        <button id="modal-delete" class="btn danger" type="button" hidden>Slett</button>
+        <span class="spacer"></span>
+        <button id="modal-cancel" class="btn" type="button">Avbryt</button>
+        <button id="modal-save" class="btn primary" type="button">Lagre</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
