@@ -192,3 +192,22 @@ test("tid på øvelser kan skrives som sekunder eller min:sek", () => {
   ] });
   assert.equal(store.getProgram(p.id).exercises[1].value, 60);
 });
+
+test("øvelsesregisteret: NHS som kilde, gyldige øvelser som kan brukes i et program", () => {
+  const Exercises = require("../docs/exercises.js");
+  assert.match(Exercises.source.url, /^https:\/\/www\.nhs\.uk\//);
+  assert.ok(Exercises.categories.length >= 3);
+  const names = new Set();
+  for (const c of Exercises.categories) {
+    assert.ok(c.key && c.label && c.exercises.length > 0, c.key);
+    for (const e of c.exercises) {
+      assert.match(e.url, /^https:\/\/www\.nhs\.uk\/live-well\/exercise\//, e.name);
+      assert.ok(e.name_en && e.how, e.name);
+      assert.ok(!names.has(e.name), `dobbel øvelse: ${e.name}`);
+      names.add(e.name);
+    }
+    // Alle øvelsene i kategorien skal kunne lagres som et program.
+    const { store } = setup();
+    store.addProgram({ name: c.label, rounds: 1, exercises: c.exercises.map((e) => ({ ...e, rest: 30 })) });
+  }
+});

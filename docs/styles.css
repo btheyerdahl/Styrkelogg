@@ -201,3 +201,23 @@ select, input, textarea { font: inherit; color: var(--text); }
 .dur-inputs { display: flex; align-items: center; gap: 4px; }
 .dur-inputs input { text-align: center; padding-left: 4px; padding-right: 4px; }
 .dur-inputs b { color: var(--text); }
+
+/* Velge øvelse fra registeret */
+.ex-row-head .btn.small { flex-shrink: 0; }
+.add-ex { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.modal-actions[hidden] { display: none; }
+.back { background: none; border: none; color: var(--accent-dark); font-size: 1rem; padding: 0 0 10px; min-height: 40px; cursor: pointer; }
+.pick-list { display: flex; flex-direction: column; gap: 8px; }
+.pick-item {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+  font: inherit; color: inherit; cursor: pointer; min-height: 56px;
+}
+.pick-item b { display: block; }
+.pick-item small { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.pick-item small.how { color: var(--text); line-height: 1.35; margin-top: 4px; }
+.pick-item .count { color: var(--muted); font-weight: 700; }
+.pick-item .plus { font-size: 1.6rem; color: var(--accent); font-weight: 700; }
+.pick-ex .nhs-link { display: inline-block; font-size: 0.85rem; color: var(--accent-dark); padding: 6px 4px 0; }
+.source { color: var(--muted); font-size: 0.8rem; line-height: 1.4; margin: 14px 2px 0; }
+.source a { color: var(--accent-dark); }

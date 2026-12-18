@@ -361,6 +361,7 @@ function renderProgramForm(error) {
     <div class="ex-row" data-i="${i}">
       <div class="ex-row-head"><b>${i + 1}.</b>
         <input data-k="name" value="${esc(e.name)}" placeholder="Øvelse, f.eks. Knebøy" maxlength="60">
+        <button type="button" class="btn small" data-pick="${i}">Velg</button>
         <button type="button" class="ex-remove" data-remove="${i}" aria-label="Fjern øvelse">×</button></div>
       <div class="ex-grid">
         <label>Type<select data-k="mode">
@@ -388,7 +389,10 @@ function renderProgramForm(error) {
       Velg <b>Antall</b> (f.eks. 15 push-ups – du trykker «Ferdig» når du er ferdig)
       eller <b>På tid</b> (f.eks. 1:00 med push-ups – timeren teller ned).</p>
     ${rows}
-    <button type="button" class="btn full" id="btn-add-ex">+ Legg til øvelse</button>`;
+    <div class="add-ex">
+      <button type="button" class="btn primary" id="btn-pick-ex">+ Velg øvelse fra registeret</button>
+      <button type="button" class="btn" id="btn-add-ex">+ Egen øvelse</button>
+    </div>`;
   const form = $("#modal-form");
   form.querySelector("#btn-add-ex").addEventListener("click", () => {
     syncDraft();
@@ -398,6 +402,15 @@ function renderProgramForm(error) {
     const inputs = form.querySelectorAll('[data-k="name"]');
     inputs[inputs.length - 1].focus();
   });
+  form.querySelector("#btn-pick-ex").addEventListener("click", () => {
+    syncDraft();
+    state.draft.exercises.push({ name: "", mode: "reps", value: 10, rest: 30 });
+    openPicker(state.draft.exercises.length - 1, true);
+  });
+  form.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    syncDraft();
+    openPicker(Number(b.dataset.pick), false);
+  }));
   form.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", () => {
     syncDraft();
     state.draft.exercises.splice(Number(b.dataset.remove), 1);
@@ -477,6 +490,69 @@ function saveProgram() {
   }
 }
 
+// ---- Øvelsesregisteret (exercises.js) ----------------------------------
+//
+// Først velger du kategori, deretter øvelse. Valgt øvelse fyller inn navn,
+// og type og mengde etter kildens anbefaling.
+
+function openPicker(index, isNew) {
+  state.picker = { index, isNew, category: null };
+  renderPicker();
+}
+
+function closePicker(picked) {
+  const p = state.picker;
+  if (!picked && p.isNew) state.draft.exercises.splice(p.index, 1);
+  state.picker = null;
+  $("#modal-title").textContent = state.editingId ? "Endre program" : "Nytt intervallprogram";
+  $(".modal-actions").hidden = false;
+  renderProgramForm();
+  const row = $(`.ex-row[data-i="${p.index}"]`);
+  if (picked && row) row.scrollIntoView({ block: "center" });
+}
+
+function renderPicker() {
+  const p = state.picker;
+  const reg = window.Exercises;
+  const cat = p.category ? reg.categories.find((c) => c.key === p.category) : null;
+  $(".modal-actions").hidden = true;
+  $("#modal-title").textContent = cat ? cat.label : "Velg kategori";
+  const back = `<button type="button" class="back" id="picker-back">← ${cat ? "Kategorier" : "Tilbake til programmet"}</button>`;
+  const source = `<p class="source">Kilde: <a href="${esc(reg.source.url)}" target="_blank" rel="noopener">${esc(reg.source.name)}</a>.
+    ${esc(reg.source.note || "")}</p>`;
+  let body;
+  if (!cat) {
+    body = `<div class="pick-list">${reg.categories.map((c) => `
+      <button type="button" class="pick-item" data-cat="${esc(c.key)}">
+        <span><b>${esc(c.label)}</b><small>${esc(c.description || "")}</small></span>
+        <span class="count">${c.exercises.length}</span></button>`).join("")}</div>`;
+  } else {
+    body = `<div class="pick-list">${cat.exercises.map((e, i) => `
+      <div class="pick-ex">
+        <button type="button" class="pick-item" data-ex="${i}">
+          <span><b>${esc(e.name)}</b><small>${esc(e.name_en)} · ${esc(fmtWork(e))}</small>
+            ${e.how ? `<small class="how">${esc(e.how)}</small>` : ""}</span>
+          <span class="plus">+</span></button>
+        <a class="nhs-link" href="${esc(e.url)}" target="_blank" rel="noopener">Se hvordan på ${esc(reg.source.short || "kilden")} ↗</a>
+      </div>`).join("")}</div>`;
+  }
+  $("#modal-form").innerHTML = back + body + source;
+  $(".modal-card").scrollTop = 0;
+  $("#picker-back").addEventListener("click", () => {
+    if (cat) { p.category = null; renderPicker(); } else closePicker(false);
+  });
+  $("#modal-form").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
+    p.category = b.dataset.cat;
+    renderPicker();
+  }));
+  $("#modal-form").querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => {
+    const e = cat.exercises[Number(b.dataset.ex)];
+    const ex = state.draft.exercises[p.index];
+    Object.assign(ex, { name: e.name, mode: e.mode, value: e.value });
+    closePicker(true);
+  }));
+}
+
 // ---- Modal -------------------------------------------------------------
 
 function showModal() {
@@ -486,6 +562,8 @@ function showModal() {
 
 function closeModal() {
   $("#modal").hidden = true;
+  $(".modal-actions").hidden = false;
+  state.picker = null;
   state.modalKind = null;
   state.editingId = null;
   state.draft = null;
