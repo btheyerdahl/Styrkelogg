@@ -173,3 +173,22 @@ test("utvikling per måned over årsskiftet", () => {
   assert.equal(m[1].end, "2026-11-30");
   assert.equal(store.avgRating("2026-11-01", "2027-01-15"), 6);
 });
+
+test("tid på øvelser kan skrives som sekunder eller min:sek", () => {
+  const { parseDuration, fmtDuration } = require("../docs/store.js");
+  assert.equal(parseDuration("45"), 45);
+  assert.equal(parseDuration("1:00"), 60);
+  assert.equal(parseDuration("1:30"), 90);
+  assert.equal(parseDuration(75), 75);
+  assert.ok(Number.isNaN(parseDuration("")));
+  assert.equal(fmtDuration(45), "45 s");
+  assert.equal(fmtDuration(60), "1 min");
+  assert.equal(fmtDuration(90), "1 min 30 s");
+
+  const { store } = setup();
+  const p = store.addProgram({ name: "Push", rounds: 1, exercises: [
+    { name: "Push-ups", mode: "reps", value: 15, rest: 30 },
+    { name: "Push-ups", mode: "tid", value: "1:00", rest: 0 },
+  ] });
+  assert.equal(store.getProgram(p.id).exercises[1].value, 60);
+});

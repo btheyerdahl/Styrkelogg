@@ -94,6 +94,23 @@
     return cleanInt(value, "Vurdering", 1, 10);
   }
 
+  // Tid til en øvelse: tall (sekunder) eller tekst som "45", "1:00" eller "1:30".
+  function parseDuration(value) {
+    if (typeof value === "number") return value;
+    const v = String(value ?? "").trim();
+    const m = /^(\d+):([0-5]?\d)$/.exec(v);
+    if (m) return Number(m[1]) * 60 + Number(m[2]);
+    return v === "" ? NaN : Number(v);
+  }
+
+  // Viser sekunder som "45 s", "1 min" eller "1 min 30 s".
+  function fmtDuration(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (!m) return `${s} s`;
+    return s ? `${m} min ${s} s` : `${m} min`;
+  }
+
   function cleanExercise(input, i) {
     const label = `Øvelse ${i + 1}`;
     const mode = input.mode === "tid" ? "tid" : input.mode === "reps" ? "reps" : null;
@@ -103,7 +120,7 @@
       mode,
       value:
         mode === "tid"
-          ? cleanInt(input.value, `${label}: sekunder`, 1, 3600)
+          ? cleanInt(parseDuration(input.value), `${label}: tid (sekunder)`, 1, 3600)
           : cleanInt(input.value, `${label}: repetisjoner`, 1, 1000),
       rest: cleanInt(input.rest ?? 0, `${label}: pause`, 0, 3600),
     };
@@ -383,7 +400,7 @@
     return { version: DATA_VERSION, nextId, sessions, programs };
   }
 
-  const api = { createStore, buildSteps, estimateSeconds, stats, mondayOf, addDays, isoWeek, buckets, avgRating, ValidationError, STORAGE_KEY };
+  const api = { createStore, parseDuration, fmtDuration, buildSteps, estimateSeconds, stats, mondayOf, addDays, isoWeek, buckets, avgRating, ValidationError, STORAGE_KEY };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

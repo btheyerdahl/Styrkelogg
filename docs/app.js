@@ -46,7 +46,7 @@ function fmtClock(sec) {
 }
 
 function fmtWork(e) {
-  return e.mode === "tid" ? `${e.value} s` : `${e.value} reps`;
+  return e.mode === "tid" ? Store.fmtDuration(e.value) : `${e.value} reps`;
 }
 
 let toastTimer = null;
@@ -364,13 +364,20 @@ function renderProgramForm(error) {
         <button type="button" class="ex-remove" data-remove="${i}" aria-label="Fjern øvelse">×</button></div>
       <div class="ex-grid">
         <label>Type<select data-k="mode">
-          <option value="reps"${e.mode === "reps" ? " selected" : ""}>Reps</option>
-          <option value="tid"${e.mode === "tid" ? " selected" : ""}>Tid (sek)</option></select></label>
-        <label>${e.mode === "tid" ? "Sekunder" : "Antall"}<input data-k="value" type="number" inputmode="numeric" min="1" value="${esc(e.value)}"></label>
+          <option value="reps"${e.mode === "reps" ? " selected" : ""}>Antall</option>
+          <option value="tid"${e.mode === "tid" ? " selected" : ""}>På tid</option></select></label>
+        ${e.mode === "tid"
+          ? `<div class="dur"><span>Tid (min : sek)</span><div class="dur-inputs">
+              <input data-k="min" type="number" inputmode="numeric" min="0" aria-label="Minutter" value="${esc(Math.floor((Number(e.value) || 0) / 60))}">
+              <b>:</b>
+              <input data-k="sec" type="number" inputmode="numeric" min="0" max="59" aria-label="Sekunder" value="${esc(String((Number(e.value) || 0) % 60).padStart(2, "0"))}">
+            </div></div>`
+          : `<label>Repetisjoner<input data-k="value" type="number" inputmode="numeric" min="1" value="${esc(e.value)}"></label>`}
         <label>Pause etter (s)<input data-k="rest" type="number" inputmode="numeric" min="0" value="${esc(e.rest)}"></label>
       </div>
     </div>`).join("");
   $("#modal-form").innerHTML = `
+    <div class="estimate" id="estimate" aria-live="polite"></div>
     ${error ? `<p class="error">${esc(error)}</p>` : ""}
     <label class="field"><span>Navn</span><input name="name" value="${esc(d.name)}" maxlength="60" placeholder="F.eks. Overkropp"></label>
     <div class="grid2">
@@ -378,7 +385,8 @@ function renderProgramForm(error) {
       <label class="field"><span>Pause mellom runder (s)</span><input name="round_rest" type="number" inputmode="numeric" min="0" value="${esc(d.round_rest)}"></label>
     </div>
     <p class="hint">Øvelsene kjøres i rekkefølge, og hele lista gjentas for hver runde.
-      Med <b>repetisjoner</b> trykker du «Ferdig» når du er ferdig; med <b>tid</b> teller timeren ned.</p>
+      Velg <b>Antall</b> (f.eks. 15 push-ups – du trykker «Ferdig» når du er ferdig)
+      eller <b>På tid</b> (f.eks. 1:00 med push-ups – timeren teller ned).</p>
     ${rows}
     <button type="button" class="btn full" id="btn-add-ex">+ Legg til øvelse</button>`;
   const form = $("#modal-form");
@@ -395,10 +403,38 @@ function renderProgramForm(error) {
     state.draft.exercises.splice(Number(b.dataset.remove), 1);
     renderProgramForm();
   }));
-  form.querySelectorAll('[data-k="mode"]').forEach((s) => s.addEventListener("change", () => {
+  form.querySelectorAll('[data-k="mode"]').forEach((sel) => sel.addEventListener("change", () => {
     syncDraft();
+    // Gi et fornuftig utgangspunkt når typen byttes.
+    const e = state.draft.exercises[Number(sel.closest(".ex-row").dataset.i)];
+    e.value = e.mode === "tid" ? 60 : 10;
     renderProgramForm();
   }));
+  form.addEventListener("input", () => { syncDraft(); updateEstimate(); });
+  updateEstimate();
+}
+
+// Estimert tid mens programmet bygges. Ufullstendige felt regnes som 0.
+function updateEstimate() {
+  const d = state.draft;
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  const exercises = d.exercises
+    .map((e) => ({ name: e.name, mode: e.mode, value: num(e.value), rest: num(e.rest) }))
+    .filter((e) => e.value > 0);
+  const rounds = Math.max(1, num(d.rounds));
+  const el = $("#estimate");
+  if (!el) return;
+  if (!exercises.length) {
+    el.innerHTML = `<b>Estimert tid: –</b><span>Legg inn minst én øvelse</span>`;
+    return;
+  }
+  const program = { rounds, round_rest: num(d.round_rest), exercises };
+  const sec = Store.estimateSeconds(program);
+  const hasReps = exercises.some((e) => e.mode === "reps");
+  const total = sec < 60 ? `${sec} s` : `${Math.round(sec / 60)} min`;
+  el.innerHTML = `<b>Estimert tid: ca. ${total}</b>
+    <span>${rounds} ${rounds === 1 ? "runde" : "runder"} × ${exercises.length} ${exercises.length === 1 ? "øvelse" : "øvelser"}
+${hasReps ? " · hver rep regnes som ca. 3 s" : ""}</span>`;
 }
 
 // Les verdiene fra skjemaet inn i utkastet (før skjemaet tegnes på nytt).
@@ -410,8 +446,17 @@ function syncDraft() {
   d.round_rest = f.round_rest.value || 0;
   f.querySelectorAll(".ex-row").forEach((row) => {
     const e = d.exercises[Number(row.dataset.i)];
-    for (const k of ["name", "mode", "value", "rest"]) e[k] = row.querySelector(`[data-k="${k}"]`).value;
-    if (e.rest === "") e.rest = 0;
+    e.name = row.querySelector('[data-k="name"]').value;
+    e.mode = row.querySelector('[data-k="mode"]').value;
+    e.rest = row.querySelector('[data-k="rest"]').value || 0;
+    const min = row.querySelector('[data-k="min"]');
+    if (min) {
+      const m = min.value === "" ? 0 : Number(min.value);
+      const sec = row.querySelector('[data-k="sec"]').value;
+      e.value = m * 60 + (sec === "" ? 0 : Number(sec));
+    } else {
+      e.value = row.querySelector('[data-k="value"]').value;
+    }
   });
 }
 
