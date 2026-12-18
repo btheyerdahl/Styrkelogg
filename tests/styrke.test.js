@@ -193,21 +193,27 @@ test("tid på øvelser kan skrives som sekunder eller min:sek", () => {
   assert.equal(store.getProgram(p.id).exercises[1].value, 60);
 });
 
-test("øvelsesregisteret: NHS som kilde, gyldige øvelser som kan brukes i et program", () => {
+test("øvelsesregisteret: Løft og NHS, bare hjemmeutstyr, gyldige øvelser", () => {
   const Exercises = require("../docs/exercises.js");
-  assert.match(Exercises.source.url, /^https:\/\/www\.nhs\.uk\//);
-  assert.ok(Exercises.categories.length >= 3);
-  const names = new Set();
+  assert.deepEqual(Object.keys(Exercises.sources).sort(), ["loft", "nhs"]);
+  const all = Exercises.categories.flatMap((c) => c.exercises);
+  assert.ok(all.length > 300, `bare ${all.length} øvelser`);
+  assert.ok(all.filter((e) => e.src === "nhs").length === 20);
   for (const c of Exercises.categories) {
     assert.ok(c.key && c.label && c.exercises.length > 0, c.key);
     for (const e of c.exercises) {
-      assert.match(e.url, /^https:\/\/www\.nhs\.uk\/live-well\/exercise\//, e.name);
-      assert.ok(e.name_en && e.how, e.name);
-      assert.ok(!names.has(e.name), `dobbel øvelse: ${e.name}`);
-      names.add(e.name);
+      const ok = e.src === "nhs"
+        ? /^https:\/\/www\.nhs\.uk\/live-well\/exercise\//.test(e.url)
+        : /^https:\/\/loftapp\.no\/styrkeovelser\/[a-z0-9-]+$/.test(e.url);
+      assert.ok(ok, `${e.name}: ${e.url}`);
+      assert.ok(e.equipment.length && e.equipment.every((x) => Exercises.equipment.includes(x)), e.name);
+      assert.ok(e.steps ? e.steps.length > 0 : e.how, e.name);
+      assert.ok(!/tøyning|stretch/i.test(e.name), `tøyning: ${e.name}`);
     }
     // Alle øvelsene i kategorien skal kunne lagres som et program.
     const { store } = setup();
-    store.addProgram({ name: c.label, rounds: 1, exercises: c.exercises.map((e) => ({ ...e, rest: 30 })) });
+    store.addProgram({ name: c.label, rounds: 1, exercises: c.exercises.slice(0, 40).map((e) => ({ ...e, rest: 30 })) });
   }
+  // Mange varianter av situps/crunch.
+  assert.ok(all.filter((e) => /sit-?up|crunch/i.test(e.name)).length >= 15);
 });

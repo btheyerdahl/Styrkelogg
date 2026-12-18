@@ -116,7 +116,7 @@
     const mode = input.mode === "tid" ? "tid" : input.mode === "reps" ? "reps" : null;
     if (!mode) throw new ValidationError(`${label}: velg repetisjoner eller tid`);
     return {
-      name: cleanStr(input.name, `${label}: navn`, { maxLen: 60 }),
+      name: cleanStr(input.name, `${label}: navn`, { maxLen: 100 }),
       mode,
       value:
         mode === "tid"

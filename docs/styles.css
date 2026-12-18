@@ -218,6 +218,31 @@ select, input, textarea { font: inherit; color: var(--text); }
 .pick-item small.how { color: var(--text); line-height: 1.35; margin-top: 4px; }
 .pick-item .count { color: var(--muted); font-weight: 700; }
 .pick-item .plus { font-size: 1.6rem; color: var(--accent); font-weight: 700; }
-.pick-ex .nhs-link { display: inline-block; font-size: 0.85rem; color: var(--accent-dark); padding: 6px 4px 0; }
+/* gammel */ .pick-ex .nhs-link { display: inline-block; font-size: 0.85rem; color: var(--accent-dark); padding: 6px 4px 0; }
 .source { color: var(--muted); font-size: 0.8rem; line-height: 1.4; margin: 14px 2px 0; }
 .source a { color: var(--accent-dark); }
+
+/* Søk og utstyr i øvelsesvelgeren */
+.picker-search {
+  width: 100%; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border);
+  border-radius: 10px; background: #fff; margin-bottom: 8px; font-size: 1rem;
+}
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.chip {
+  min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: #fff; font: inherit; font-size: 0.9rem; color: var(--text); cursor: pointer;
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.chip.on::before { content: "✓ "; }
+.pick-item[disabled] { opacity: .45; cursor: default; }
+.pick-count { color: var(--muted); font-size: 0.85rem; margin: 0 2px 8px; }
+.tag { font-size: 0.7rem; font-weight: 700; border-radius: 999px; padding: 2px 7px; white-space: nowrap; flex-shrink: 0; }
+.tag-nhs { background: #e3ecf7; color: #1d4f8a; }
+.tag-loft { background: #ece8e6; color: #5a504c; }
+.pick-item .plus { margin-left: -4px; }
+details.how { margin: 2px 4px 0; font-size: 0.9rem; }
+details.how summary { color: var(--accent-dark); cursor: pointer; padding: 6px 0; font-weight: 600; }
+details.how ol { margin: 4px 0 8px; padding-left: 20px; line-height: 1.4; }
+details.how li { margin-bottom: 4px; }
+details.how p { margin: 4px 0 8px; line-height: 1.4; }
+details.how a { color: var(--accent-dark); }
