@@ -6,11 +6,12 @@
 // VIKTIG: Når du endrer en av filene, øk tallet i CACHE_NAME (v1 -> v2 osv.).
 // Ellers kan telefonen fortsette å vise den gamle versjonen.
 
-const CACHE_NAME = "styrkelogg-v2";
+const CACHE_NAME = "styrkelogg-v5";
 const FILES = [
   "./",
   "index.html",
   "styles.css",
+  "exercises.js",
   "store.js",
   "app.js",
   "manifest.webmanifest",
