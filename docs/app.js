@@ -46,7 +46,7 @@ function fmtClock(sec) {
 }
 
 function fmtWork(e) {
-  return e.mode === "tid" ? `${e.value} s` : `${e.value} reps`;
+  return e.mode === "tid" ? Store.fmtDuration(e.value) : `${e.value} reps`;
 }
 
 let toastTimer = null;
@@ -348,7 +348,7 @@ function openProgramForm(id) {
   state.editingId = id;
   state.draft = p
     ? JSON.parse(JSON.stringify(p))
-    : { name: "", rounds: 3, round_rest: 60, exercises: [{ name: "", mode: "reps", value: 10, rest: 30 }] };
+    : { name: "", rounds: 3, round_rest: 60, exercises: [] };
   $("#modal-title").textContent = p ? "Endre program" : "Nytt intervallprogram";
   $("#modal-delete").hidden = !p;
   renderProgramForm();
@@ -360,17 +360,25 @@ function renderProgramForm(error) {
   const rows = d.exercises.map((e, i) => `
     <div class="ex-row" data-i="${i}">
       <div class="ex-row-head"><b>${i + 1}.</b>
-        <input data-k="name" value="${esc(e.name)}" placeholder="Øvelse, f.eks. Knebøy" maxlength="60">
+        <input data-k="name" value="${esc(e.name)}" placeholder="Øvelse, f.eks. Knebøy" maxlength="100">
+        <button type="button" class="btn small" data-pick="${i}">Velg</button>
         <button type="button" class="ex-remove" data-remove="${i}" aria-label="Fjern øvelse">×</button></div>
       <div class="ex-grid">
         <label>Type<select data-k="mode">
-          <option value="reps"${e.mode === "reps" ? " selected" : ""}>Reps</option>
-          <option value="tid"${e.mode === "tid" ? " selected" : ""}>Tid (sek)</option></select></label>
-        <label>${e.mode === "tid" ? "Sekunder" : "Antall"}<input data-k="value" type="number" inputmode="numeric" min="1" value="${esc(e.value)}"></label>
+          <option value="reps"${e.mode === "reps" ? " selected" : ""}>Antall</option>
+          <option value="tid"${e.mode === "tid" ? " selected" : ""}>På tid</option></select></label>
+        ${e.mode === "tid"
+          ? `<div class="dur"><span>Tid (min : sek)</span><div class="dur-inputs">
+              <input data-k="min" type="number" inputmode="numeric" min="0" aria-label="Minutter" value="${esc(Math.floor((Number(e.value) || 0) / 60))}">
+              <b>:</b>
+              <input data-k="sec" type="number" inputmode="numeric" min="0" max="59" aria-label="Sekunder" value="${esc(String((Number(e.value) || 0) % 60).padStart(2, "0"))}">
+            </div></div>`
+          : `<label>Repetisjoner<input data-k="value" type="number" inputmode="numeric" min="1" value="${esc(e.value)}"></label>`}
         <label>Pause etter (s)<input data-k="rest" type="number" inputmode="numeric" min="0" value="${esc(e.rest)}"></label>
       </div>
     </div>`).join("");
   $("#modal-form").innerHTML = `
+    <div class="estimate" id="estimate" aria-live="polite"></div>
     ${error ? `<p class="error">${esc(error)}</p>` : ""}
     <label class="field"><span>Navn</span><input name="name" value="${esc(d.name)}" maxlength="60" placeholder="F.eks. Overkropp"></label>
     <div class="grid2">
@@ -378,9 +386,13 @@ function renderProgramForm(error) {
       <label class="field"><span>Pause mellom runder (s)</span><input name="round_rest" type="number" inputmode="numeric" min="0" value="${esc(d.round_rest)}"></label>
     </div>
     <p class="hint">Øvelsene kjøres i rekkefølge, og hele lista gjentas for hver runde.
-      Med <b>repetisjoner</b> trykker du «Ferdig» når du er ferdig; med <b>tid</b> teller timeren ned.</p>
+      Velg <b>Antall</b> (f.eks. 15 push-ups – du trykker «Ferdig» når du er ferdig)
+      eller <b>På tid</b> (f.eks. 1:00 med push-ups – timeren teller ned).</p>
     ${rows}
-    <button type="button" class="btn full" id="btn-add-ex">+ Legg til øvelse</button>`;
+    <div class="add-ex">
+      <button type="button" class="btn primary" id="btn-pick-ex">+ Velg øvelse fra registeret</button>
+      <button type="button" class="btn" id="btn-add-ex">+ Egen øvelse</button>
+    </div>`;
   const form = $("#modal-form");
   form.querySelector("#btn-add-ex").addEventListener("click", () => {
     syncDraft();
@@ -390,15 +402,57 @@ function renderProgramForm(error) {
     const inputs = form.querySelectorAll('[data-k="name"]');
     inputs[inputs.length - 1].focus();
   });
+  form.querySelector("#btn-pick-ex").addEventListener("click", () => {
+    syncDraft();
+    state.draft.exercises.push({ name: "", mode: "reps", value: 10, rest: 30 });
+    openPicker(state.draft.exercises.length - 1, true);
+  });
+  form.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    syncDraft();
+    openPicker(Number(b.dataset.pick), false);
+  }));
   form.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", () => {
     syncDraft();
     state.draft.exercises.splice(Number(b.dataset.remove), 1);
     renderProgramForm();
   }));
-  form.querySelectorAll('[data-k="mode"]').forEach((s) => s.addEventListener("change", () => {
+  form.querySelectorAll('[data-k="mode"]').forEach((sel) => sel.addEventListener("change", () => {
     syncDraft();
+    // Gi et fornuftig utgangspunkt når typen byttes.
+    const e = state.draft.exercises[Number(sel.closest(".ex-row").dataset.i)];
+    e.value = e.mode === "tid" ? 60 : 10;
     renderProgramForm();
   }));
+  // oninput (ikke addEventListener), så skjemaet ikke får en ny lytter hver gang det tegnes.
+  form.oninput = () => {
+    if (state.picker) return; // søkefeltet i øvelsesvelgeren
+    syncDraft();
+    updateEstimate();
+  };
+  updateEstimate();
+}
+
+// Estimert tid mens programmet bygges. Ufullstendige felt regnes som 0.
+function updateEstimate() {
+  const d = state.draft;
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  const exercises = d.exercises
+    .map((e) => ({ name: e.name, mode: e.mode, value: num(e.value), rest: num(e.rest) }))
+    .filter((e) => e.value > 0);
+  const rounds = Math.max(1, num(d.rounds));
+  const el = $("#estimate");
+  if (!el) return;
+  if (!exercises.length) {
+    el.innerHTML = `<b>Estimert tid: –</b><span>Legg inn minst én øvelse</span>`;
+    return;
+  }
+  const program = { rounds, round_rest: num(d.round_rest), exercises };
+  const sec = Store.estimateSeconds(program);
+  const hasReps = exercises.some((e) => e.mode === "reps");
+  const total = sec < 60 ? `${sec} s` : `${Math.round(sec / 60)} min`;
+  el.innerHTML = `<b>Estimert tid: ca. ${total}</b>
+    <span>${rounds} ${rounds === 1 ? "runde" : "runder"} × ${exercises.length} ${exercises.length === 1 ? "øvelse" : "øvelser"}
+${hasReps ? " · hver rep regnes som ca. 3 s" : ""}</span>`;
 }
 
 // Les verdiene fra skjemaet inn i utkastet (før skjemaet tegnes på nytt).
@@ -410,8 +464,17 @@ function syncDraft() {
   d.round_rest = f.round_rest.value || 0;
   f.querySelectorAll(".ex-row").forEach((row) => {
     const e = d.exercises[Number(row.dataset.i)];
-    for (const k of ["name", "mode", "value", "rest"]) e[k] = row.querySelector(`[data-k="${k}"]`).value;
-    if (e.rest === "") e.rest = 0;
+    e.name = row.querySelector('[data-k="name"]').value;
+    e.mode = row.querySelector('[data-k="mode"]').value;
+    e.rest = row.querySelector('[data-k="rest"]').value || 0;
+    const min = row.querySelector('[data-k="min"]');
+    if (min) {
+      const m = min.value === "" ? 0 : Number(min.value);
+      const sec = row.querySelector('[data-k="sec"]').value;
+      e.value = m * 60 + (sec === "" ? 0 : Number(sec));
+    } else {
+      e.value = row.querySelector('[data-k="value"]').value;
+    }
   });
 }
 
@@ -432,6 +495,152 @@ function saveProgram() {
   }
 }
 
+// ---- Øvelsesregisteret (exercises.js) ----------------------------------
+//
+// Velg kategori (muskelgruppe) og deretter øvelse, eller søk på tvers av alt.
+// Utstyrsfilteret huskes. Valgt øvelse fyller inn navn, type og mengde.
+
+const EQUIP_KEY = "styrkelogg.utstyr";
+const EQUIP_LABEL = { Kroppsvekt: "Kroppsvekt", Manualer: "Manualer", Kettlebells: "Kettlebell", Strikk: "Strikk" };
+
+function loadEquip() {
+  try {
+    const v = JSON.parse(localStorage.getItem(EQUIP_KEY) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+
+// Alle øvelsene i én liste, med kategori og et søkefelt.
+let exerciseIndex = null;
+function allExercises() {
+  if (!exerciseIndex) {
+    exerciseIndex = window.Exercises.categories.flatMap((c) =>
+      c.exercises.map((e, i) => ({
+        ...e,
+        id: `${c.key}:${i}`,
+        cat: c.label,
+        search: `${e.name} ${e.name_en || ""} ${(e.muscles || []).join(" ")}`.toLowerCase(),
+      })));
+  }
+  return exerciseIndex;
+}
+
+function equipOk(e, equip) {
+  return !equip.length || e.equipment.some((x) => equip.includes(x));
+}
+
+function openPicker(index, isNew) {
+  state.picker = { index, isNew, category: null, query: "", equip: loadEquip() };
+  renderPicker();
+}
+
+function closePicker(picked) {
+  const p = state.picker;
+  if (!picked && p.isNew) state.draft.exercises.splice(p.index, 1);
+  state.picker = null;
+  $("#modal-title").textContent = state.editingId ? "Endre program" : "Nytt intervallprogram";
+  $(".modal-actions").hidden = false;
+  renderProgramForm();
+  const row = $(`.ex-row[data-i="${p.index}"]`);
+  if (picked && row) row.scrollIntoView({ block: "center" });
+}
+
+// Tegner rammen (tilbake, søk, utstyr). Selve lista tegnes av renderPickerList,
+// så tastaturet ikke lukkes mens du skriver i søkefeltet.
+function renderPicker() {
+  const p = state.picker;
+  const reg = window.Exercises;
+  const cat = p.category ? reg.categories.find((c) => c.key === p.category) : null;
+  $(".modal-actions").hidden = true;
+  $("#modal-title").textContent = cat ? cat.label : "Velg øvelse";
+  const chips = reg.equipment.map((x) =>
+    `<button type="button" class="chip${p.equip.includes(x) ? " on" : ""}" data-equip="${esc(x)}" aria-pressed="${p.equip.includes(x)}">${esc(EQUIP_LABEL[x] || x)}</button>`).join("");
+  $("#modal-form").innerHTML = `
+    <button type="button" class="back" id="picker-back">← ${cat ? "Alle muskelgrupper" : "Tilbake til programmet"}</button>
+    <input type="search" id="picker-search" class="picker-search" placeholder="Søk${cat ? ` i ${esc(cat.label.toLowerCase())}` : " i alle øvelser"}, f.eks. «crunch»" value="${esc(p.query)}" autocomplete="off">
+    <div class="chips" role="group" aria-label="Utstyr du har">${chips}</div>
+    <div id="picker-list"></div>
+    <p class="source">Kilder: <a href="${esc(reg.sources.loft.url)}" target="_blank" rel="noopener">Løft (loftapp.no)</a>
+      og <a href="${esc(reg.sources.nhs.url)}" target="_blank" rel="noopener">NHS (nhs.uk)</a>.
+      Bare øvelser med kroppsvekt, manualer, kettlebell eller strikk. Mengden er et utgangspunkt
+      (NHS anbefaler 8–12 repetisjoner per sett) og kan endres.</p>`;
+  $(".modal-card").scrollTop = 0;
+  $("#picker-back").addEventListener("click", () => {
+    if (cat) { p.category = null; p.query = ""; renderPicker(); } else closePicker(false);
+  });
+  $("#picker-search").addEventListener("input", (ev) => { p.query = ev.target.value; renderPickerList(); });
+  $("#modal-form").querySelectorAll("[data-equip]").forEach((b) => b.addEventListener("click", () => {
+    const x = b.dataset.equip;
+    p.equip = p.equip.includes(x) ? p.equip.filter((y) => y !== x) : [...p.equip, x];
+    localStorage.setItem(EQUIP_KEY, JSON.stringify(p.equip));
+    b.classList.toggle("on");
+    b.setAttribute("aria-pressed", p.equip.includes(x));
+    renderPickerList();
+  }));
+  $("#picker-list").addEventListener("click", (ev) => {
+    const catBtn = ev.target.closest("[data-cat]");
+    if (catBtn) { p.category = catBtn.dataset.cat; p.query = ""; renderPicker(); return; }
+    const exBtn = ev.target.closest("[data-ex]");
+    if (exBtn) {
+      const e = allExercises().find((x) => x.id === exBtn.dataset.ex);
+      Object.assign(state.draft.exercises[p.index], { name: e.name, mode: e.mode, value: e.value });
+      closePicker(true);
+    }
+  });
+  renderPickerList();
+}
+
+function renderPickerList() {
+  const p = state.picker;
+  const reg = window.Exercises;
+  const q = p.query.trim().toLowerCase();
+  const el = $("#picker-list");
+  if (!p.category && !q) {
+    // Muskelgruppene, med antall øvelser for utstyret du har valgt.
+    el.innerHTML = `<div class="pick-list">${reg.categories.map((c) => {
+      const n = c.exercises.filter((e) => equipOk(e, p.equip)).length;
+      return `<button type="button" class="pick-item" data-cat="${esc(c.key)}"${n ? "" : " disabled"}>
+        <span><b>${esc(c.label)}</b><small>${esc(c.description)}</small></span>
+        <span class="count">${n}</span></button>`;
+    }).join("")}</div>`;
+    return;
+  }
+  const catLabel = p.category ? reg.categories.find((c) => c.key === p.category).label : null;
+  const list = allExercises().filter((e) =>
+    (!catLabel || e.cat === catLabel) && equipOk(e, p.equip) && (!q || q.split(/\s+/).every((w) => e.search.includes(w))));
+  if (q) {
+    // Navn som begynner med søket først, så navn som inneholder det.
+    const rank = (e) => (e.name.toLowerCase().startsWith(q) ? 0 : e.name.toLowerCase().includes(q) ? 1 : 2);
+    list.sort((a, b) => rank(a) - rank(b));
+  }
+  if (!list.length) {
+    el.innerHTML = `<div class="empty">Ingen øvelser passer${p.equip.length ? " med utstyret du har valgt" : ""}.</div>`;
+    return;
+  }
+  el.innerHTML = `<p class="pick-count">${list.length} ${list.length === 1 ? "øvelse" : "øvelser"}</p>
+    <div class="pick-list">${list.map((e) => {
+      const src = reg.sources[e.src];
+      const meta = [
+        !p.category ? e.cat : null,
+        // Muskelen vises bare når den sier noe mer enn kategorinavnet.
+        (e.muscles || []).filter((m) => m !== e.cat).join(", ") || null,
+        e.equipment.map((x) => EQUIP_LABEL[x] || x).join(", "),
+        e.level,
+        fmtWork(e),
+      ].filter(Boolean).join(" · ");
+      const how = e.steps
+        ? `<ol>${e.steps.map((st) => `<li>${esc(st)}</li>`).join("")}</ol>`
+        : `<p>${esc(e.how)}</p>`;
+      return `<div class="pick-ex">
+        <button type="button" class="pick-item" data-ex="${esc(e.id)}">
+          <span><b>${esc(e.name)}</b><small>${esc(meta)}</small></span>
+          <span class="tag tag-${esc(e.src)}">${esc(src.name)}</span><span class="plus" aria-hidden="true">+</span></button>
+        <details class="how"><summary>Utførelse</summary>${how}
+          <a href="${esc(e.url)}" target="_blank" rel="noopener">Se øvelsen på ${esc(src.short)} ↗</a></details>
+      </div>`;
+    }).join("")}</div>`;
+}
+
 // ---- Modal -------------------------------------------------------------
 
 function showModal() {
@@ -441,6 +650,8 @@ function showModal() {
 
 function closeModal() {
   $("#modal").hidden = true;
+  $(".modal-actions").hidden = false;
+  state.picker = null;
   state.modalKind = null;
   state.editingId = null;
   state.draft = null;
